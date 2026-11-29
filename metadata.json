@@ -1,0 +1,6 @@
+{
+  "name": "CraftSite",
+  "description": "Production AI website builder and static hosting platform powered by BYOK AI providers, Monaco Editor, and Firebase Realtime Database.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

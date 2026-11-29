@@ -1,0 +1,235 @@
+{
+  "rules": {
+    "users": {
+      ".indexOn": ["email", "createdAt"],
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || (root.child('administrators').child(auth.uid).child('active').val() === true && (root.child('administrators').child(auth.uid).child('role').val() === 'super_admin' || root.child('administrators').child(auth.uid).child('permissions').child('userManagement').val() === true || root.child('administrators').child(auth.uid).child('permissions').child('analyticsAccess').val() === true || root.child('administrators').child(auth.uid).child('permissions').child('subscriptionManagement').val() === true)))",
+        ".write": "auth != null && ((auth.uid === $uid && ((!data.exists() && newData.child('suspended').val() === false && newData.child('uid').val() === auth.uid) || (data.exists() && newData.child('suspended').val() === data.child('suspended').val() && newData.child('uid').val() === data.child('uid').val()))) || auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || (root.child('administrators').child(auth.uid).child('active').val() === true && (root.child('administrators').child(auth.uid).child('role').val() === 'super_admin' || root.child('administrators').child(auth.uid).child('permissions').child('userManagement').val() === true)))",
+        "aiConnections": {
+          "$connectionId": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && auth.uid === $uid && root.child('users').child(auth.uid).child('suspended').val() !== true && (!newData.exists() || (!newData.hasChild('apiKey') && !newData.hasChild('secret') && (newData.child('category').val() !== 'custom' || ((root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now)) && root.child('plans').child('premium').child('features').child('customProviders').val() !== false) || root.child('plans').child('free').child('features').child('customProviders').val() === true)))"
+          }
+        }
+      }
+    },
+    "userEmailIndex": {
+      "$emailKey": {
+        ".read": "auth != null",
+        ".write": "auth != null && newData.child('uid').val() === auth.uid"
+      }
+    },
+    "userProjects": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || (root.child('administrators').child(auth.uid).child('active').val() === true && (root.child('administrators').child(auth.uid).child('role').val() === 'super_admin' || root.child('administrators').child(auth.uid).child('permissions').child('analyticsAccess').val() === true || root.child('administrators').child(auth.uid).child('permissions').child('userManagement').val() === true)))",
+        "$projectId": {
+          ".read": "auth != null && (auth.uid === $uid || (root.child('projectCollaborators').child($uid).child($projectId).child(auth.uid).exists() && root.child('subscriptions').child($uid).child('plan').val() === 'premium' && root.child('subscriptions').child($uid).child('status').val() === 'active' && (root.child('subscriptions').child($uid).child('expiresAt').val() == null || root.child('subscriptions').child($uid).child('expiresAt').val() > now) && root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now) && root.child('plans').child('premium').child('features').child('teamCollaboration').val() !== false))",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('suspended').val() !== true && (auth.uid === $uid || (data.exists() && newData.exists() && newData.child('ownerUid').val() === $uid && root.child('projectCollaborators').child($uid).child($projectId).child(auth.uid).child('role').val() === 'editor' && root.child('subscriptions').child($uid).child('plan').val() === 'premium' && root.child('subscriptions').child($uid).child('status').val() === 'active' && (root.child('subscriptions').child($uid).child('expiresAt').val() == null || root.child('subscriptions').child($uid).child('expiresAt').val() > now) && root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now) && root.child('plans').child('premium').child('features').child('teamCollaboration').val() !== false))"
+        }
+      }
+    },
+    "sharedProjectsIndex": {
+      "$memberUid": {
+        ".read": "auth != null && auth.uid === $memberUid",
+        "$refId": {
+          ".write": "auth != null && root.child('users').child(auth.uid).child('suspended').val() !== true && (auth.uid === $memberUid || newData.child('ownerUid').val() === auth.uid || data.child('ownerUid').val() === auth.uid)"
+        }
+      }
+    },
+    "projectCollaborators": {
+      "$ownerUid": {
+        "$projectId": {
+          ".read": "auth != null && (auth.uid === $ownerUid || (data.child(auth.uid).exists() && root.child('subscriptions').child($ownerUid).child('plan').val() === 'premium' && root.child('subscriptions').child($ownerUid).child('status').val() === 'active' && (root.child('subscriptions').child($ownerUid).child('expiresAt').val() == null || root.child('subscriptions').child($ownerUid).child('expiresAt').val() > now) && root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now)))",
+          "$memberUid": {
+            ".write": "auth != null && root.child('users').child(auth.uid).child('suspended').val() !== true && root.child('subscriptions').child($ownerUid).child('plan').val() === 'premium' && root.child('subscriptions').child($ownerUid).child('status').val() === 'active' && (root.child('subscriptions').child($ownerUid).child('expiresAt').val() == null || root.child('subscriptions').child($ownerUid).child('expiresAt').val() > now) && root.child('plans').child('premium').child('features').child('teamCollaboration').val() !== false && root.child('plans').child('premium').child('features').child('projectSharing').val() !== false && (auth.uid === $ownerUid || (auth.uid === $memberUid && !newData.exists()) || (auth.uid === $memberUid && newData.exists() && root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now)))"
+          }
+        }
+      }
+    },
+    "projectInvitations": {
+      ".indexOn": ["ownerUid", "projectId", "invitedEmailKey", "invitedUid", "status"],
+      ".read": "auth != null && (query.orderByChild === 'ownerUid' && query.equalTo === auth.uid || query.orderByChild === 'invitedUid' && query.equalTo === auth.uid || query.orderByChild === 'invitedEmailKey')",
+      "$inviteId": {
+        ".read": "auth != null && (data.child('ownerUid').val() === auth.uid || data.child('invitedUid').val() === auth.uid || auth.token.email_verified === true || auth.token.email != null)",
+        ".write": "auth != null && root.child('users').child(auth.uid).child('suspended').val() !== true && ((data.exists() && (data.child('ownerUid').val() === auth.uid || (root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now)))) || (!data.exists() && newData.child('ownerUid').val() === auth.uid && root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now) && root.child('plans').child('premium').child('features').child('teamCollaboration').val() !== false && root.child('plans').child('premium').child('features').child('projectSharing').val() !== false))"
+      }
+    },
+    "projectOwnerInvitations": {
+      "$ownerUid": {
+        "$projectId": {
+          ".read": "auth != null && auth.uid === $ownerUid",
+          "$inviteId": {
+            ".write": "auth != null && root.child('users').child(auth.uid).child('suspended').val() !== true && (auth.uid === $ownerUid || (root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now)))"
+          }
+        }
+      }
+    },
+    "userIncomingInvitations": {
+      "$emailKey": {
+        ".read": "auth != null",
+        "$inviteId": {
+          ".write": "auth != null && root.child('users').child(auth.uid).child('suspended').val() !== true"
+        }
+      }
+    },
+    "projectAccessLinks": {
+      ".indexOn": ["ownerUid", "projectId"],
+      "$token": {
+        ".read": "auth != null",
+        ".write": "auth != null && root.child('users').child(auth.uid).child('suspended').val() !== true && ((data.exists() && data.child('ownerUid').val() === auth.uid) || (!data.exists() && newData.child('ownerUid').val() === auth.uid)) && root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now) && root.child('plans').child('premium').child('features').child('teamCollaboration').val() !== false && root.child('plans').child('premium').child('features').child('projectSharing').val() !== false"
+      }
+    },
+    "projectOwnerAccessLinks": {
+      "$ownerUid": {
+        "$projectId": {
+          ".read": "auth != null && auth.uid === $ownerUid",
+          "$token": {
+            ".write": "auth != null && auth.uid === $ownerUid && root.child('users').child(auth.uid).child('suspended').val() !== true"
+          }
+        }
+      }
+    },
+    "projectAccessRequests": {
+      "$ownerUid": {
+        "$projectId": {
+          ".read": "auth != null && auth.uid === $ownerUid",
+          "$requestId": {
+            ".read": "auth != null && (auth.uid === $ownerUid || data.child('requesterUid').val() === auth.uid)",
+            ".write": "auth != null && root.child('users').child(auth.uid).child('suspended').val() !== true && root.child('subscriptions').child($ownerUid).child('plan').val() === 'premium' && root.child('subscriptions').child($ownerUid).child('status').val() === 'active' && (root.child('subscriptions').child($ownerUid).child('expiresAt').val() == null || root.child('subscriptions').child($ownerUid).child('expiresAt').val() > now) && root.child('plans').child('premium').child('features').child('teamCollaboration').val() !== false && ((auth.uid === $ownerUid) || (!data.exists() && newData.child('requesterUid').val() === auth.uid && newData.child('status').val() === 'pending' && root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now)))"
+          }
+        }
+      }
+    },
+    "projectActivity": {
+      "$ownerUid": {
+        "$projectId": {
+          ".read": "auth != null && (auth.uid === $ownerUid || root.child('projectCollaborators').child($ownerUid).child($projectId).child(auth.uid).exists())",
+          "$activityId": {
+            ".write": "auth != null && !data.exists() && newData.child('actorUid').val() === auth.uid && (auth.uid === $ownerUid || root.child('projectCollaborators').child($ownerUid).child($projectId).child(auth.uid).exists())"
+          }
+        }
+      }
+    },
+    "projectFiles": {
+      "$uid": {
+        "$projectId": {
+          ".read": "auth != null && (auth.uid === $uid || (root.child('projectCollaborators').child($uid).child($projectId).child(auth.uid).exists() && root.child('subscriptions').child($uid).child('plan').val() === 'premium' && root.child('subscriptions').child($uid).child('status').val() === 'active' && (root.child('subscriptions').child($uid).child('expiresAt').val() == null || root.child('subscriptions').child($uid).child('expiresAt').val() > now) && root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now) && root.child('plans').child('premium').child('features').child('teamCollaboration').val() !== false))",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('suspended').val() !== true && (auth.uid === $uid || (root.child('projectCollaborators').child($uid).child($projectId).child(auth.uid).child('role').val() === 'editor' && root.child('subscriptions').child($uid).child('plan').val() === 'premium' && root.child('subscriptions').child($uid).child('status').val() === 'active' && (root.child('subscriptions').child($uid).child('expiresAt').val() == null || root.child('subscriptions').child($uid).child('expiresAt').val() > now) && root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now) && root.child('plans').child('premium').child('features').child('teamCollaboration').val() !== false))"
+        }
+      }
+    },
+    "projectMemory": {
+      "$uid": {
+        "$projectId": {
+          ".read": "auth != null && (auth.uid === $uid || (root.child('projectCollaborators').child($uid).child($projectId).child(auth.uid).exists() && root.child('subscriptions').child($uid).child('plan').val() === 'premium' && root.child('subscriptions').child($uid).child('status').val() === 'active' && (root.child('subscriptions').child($uid).child('expiresAt').val() == null || root.child('subscriptions').child($uid).child('expiresAt').val() > now) && root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now) && root.child('plans').child('premium').child('features').child('teamCollaboration').val() !== false))",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('suspended').val() !== true && (auth.uid === $uid || (root.child('projectCollaborators').child($uid).child($projectId).child(auth.uid).child('role').val() === 'editor' && root.child('subscriptions').child($uid).child('plan').val() === 'premium' && root.child('subscriptions').child($uid).child('status').val() === 'active' && (root.child('subscriptions').child($uid).child('expiresAt').val() == null || root.child('subscriptions').child($uid).child('expiresAt').val() > now) && root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now) && root.child('plans').child('premium').child('features').child('teamCollaboration').val() !== false))"
+        }
+      }
+    },
+    "projectChats": {
+      "$uid": {
+        "$projectId": {
+          ".read": "auth != null && (auth.uid === $uid || (root.child('projectCollaborators').child($uid).child($projectId).child(auth.uid).exists() && root.child('subscriptions').child($uid).child('plan').val() === 'premium' && root.child('subscriptions').child($uid).child('status').val() === 'active' && (root.child('subscriptions').child($uid).child('expiresAt').val() == null || root.child('subscriptions').child($uid).child('expiresAt').val() > now) && root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now) && root.child('plans').child('premium').child('features').child('teamCollaboration').val() !== false))",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('suspended').val() !== true && (auth.uid === $uid || (root.child('projectCollaborators').child($uid).child($projectId).child(auth.uid).child('role').val() === 'editor' && root.child('subscriptions').child($uid).child('plan').val() === 'premium' && root.child('subscriptions').child($uid).child('status').val() === 'active' && (root.child('subscriptions').child($uid).child('expiresAt').val() == null || root.child('subscriptions').child($uid).child('expiresAt').val() > now) && root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now) && root.child('plans').child('premium').child('features').child('teamCollaboration').val() !== false))"
+        }
+      }
+    },
+    "projectOperationHistory": {
+      "$uid": {
+        "$projectId": {
+          ".read": "auth != null && (auth.uid === $uid || root.child('projectCollaborators').child($uid).child($projectId).child(auth.uid).exists())",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('suspended').val() !== true && (auth.uid === $uid || root.child('projectCollaborators').child($uid).child($projectId).child(auth.uid).child('role').val() === 'editor')"
+        }
+      }
+    },
+    "projectVersions": {
+      "$uid": {
+        "$projectId": {
+          ".read": "auth != null && (auth.uid === $uid || root.child('projectCollaborators').child($uid).child($projectId).child(auth.uid).exists())",
+          ".write": "auth != null && root.child('users').child(auth.uid).child('suspended').val() !== true && (auth.uid === $uid || root.child('projectCollaborators').child($uid).child($projectId).child(auth.uid).child('role').val() === 'editor') && (((root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now)) && root.child('plans').child('premium').child('features').child('versionHistory').val() !== false) || root.child('plans').child('free').child('features').child('versionHistory').val() === true)"
+        }
+      }
+    },
+    "publishedSites": {
+      ".read": true,
+      ".indexOn": ["ownerUid", "status"],
+      "$slug": {
+        ".read": true,
+        ".write": "auth != null && root.child('users').child(auth.uid).child('suspended').val() !== true && ((!data.exists() && (newData.child('ownerUid').val() === auth.uid || (root.child('projectCollaborators').child(newData.child('ownerUid').val()).child(newData.child('projectId').val()).child(auth.uid).child('role').val() === 'editor' && root.child('userProjects').child(newData.child('ownerUid').val()).child(newData.child('projectId').val()).child('settings').child('allowEditorsPublish').val() === true))) || (data.exists() && ((data.child('ownerUid').val() === auth.uid && newData.child('ownerUid').val() === auth.uid) || (newData.child('ownerUid').val() === data.child('ownerUid').val() && root.child('projectCollaborators').child(data.child('ownerUid').val()).child(data.child('projectId').val()).child(auth.uid).child('role').val() === 'editor' && root.child('userProjects').child(data.child('ownerUid').val()).child(data.child('projectId').val()).child('settings').child('allowEditorsPublish').val() === true))) || auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || (root.child('administrators').child(auth.uid).child('active').val() === true && (root.child('administrators').child(auth.uid).child('role').val() === 'super_admin' || root.child('administrators').child(auth.uid).child('permissions').child('siteModeration').val() === true)))"
+      }
+    },
+    "subscriptions": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || (root.child('administrators').child(auth.uid).child('active').val() === true && (root.child('administrators').child(auth.uid).child('role').val() === 'super_admin' || root.child('administrators').child(auth.uid).child('permissions').child('subscriptionManagement').val() === true || root.child('administrators').child(auth.uid).child('permissions').child('analyticsAccess').val() === true)))",
+        ".write": "auth != null && ((auth.uid === $uid && !data.exists() && newData.child('plan').val() === 'free' && newData.child('uid').val() === auth.uid) || auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || (root.child('administrators').child(auth.uid).child('active').val() === true && (root.child('administrators').child(auth.uid).child('role').val() === 'super_admin' || root.child('administrators').child(auth.uid).child('permissions').child('subscriptionManagement').val() === true)))"
+      }
+    },
+    "plans": {
+      ".read": true,
+      ".write": "auth != null && (auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || (root.child('administrators').child(auth.uid).child('active').val() === true && (root.child('administrators').child(auth.uid).child('role').val() === 'super_admin' || root.child('administrators').child(auth.uid).child('permissions').child('planManagement').val() === true)))"
+    },
+    "administrators": {
+      ".read": "auth != null && (auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || root.child('administrators').child(auth.uid).child('active').val() === true || !root.child('administrators').exists())",
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || root.child('administrators').child(auth.uid).child('active').val() === true)",
+        ".write": "auth != null && (auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || (root.child('administrators').child(auth.uid).child('role').val() === 'super_admin' && root.child('administrators').child(auth.uid).child('active').val() === true) || (!root.child('administrators').exists() && auth.uid === $uid && newData.child('role').val() === 'super_admin'))"
+      }
+    },
+    "platformSettings": {
+      "customPrompts": {
+        ".read": "auth != null && (auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || root.child('administrators').child(auth.uid).child('active').val() === true)",
+        ".write": "auth != null && (auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || (root.child('administrators').child(auth.uid).child('active').val() === true && (root.child('administrators').child(auth.uid).child('role').val() === 'super_admin' || root.child('administrators').child(auth.uid).child('permissions').child('promptManagement').val() === true)))",
+        "$promptId": {
+          ".read": "auth != null && (auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || root.child('administrators').child(auth.uid).child('active').val() === true || (data.child('enabled').val() === true && (data.child('accessType').val() !== 'premium_only' || (root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && (root.child('subscriptions').child(auth.uid).child('expiresAt').val() == null || root.child('subscriptions').child(auth.uid).child('expiresAt').val() > now)))))"
+        }
+      },
+      "customPromptsIndex": {
+        ".read": "auth != null",
+        ".write": "auth != null && (auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || (root.child('administrators').child(auth.uid).child('active').val() === true && (root.child('administrators').child(auth.uid).child('role').val() === 'super_admin' || root.child('administrators').child(auth.uid).child('permissions').child('promptManagement').val() === true)))"
+      },
+      "customPromptsConfig": {
+        ".read": "auth != null",
+        ".write": "auth != null && (auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || (root.child('administrators').child(auth.uid).child('active').val() === true && (root.child('administrators').child(auth.uid).child('role').val() === 'super_admin' || root.child('administrators').child(auth.uid).child('permissions').child('promptManagement').val() === true)))"
+      },
+      "providerCatalogue": {
+        ".read": "auth != null",
+        ".write": "auth != null && (auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || (root.child('administrators').child(auth.uid).child('active').val() === true && (root.child('administrators').child(auth.uid).child('role').val() === 'super_admin' || root.child('administrators').child(auth.uid).child('permissions').child('providerConfig').val() === true)))"
+      },
+      "$settingName": {
+        ".read": "$settingName === 'telegram' || $settingName === 'maintenance' || $settingName === 'providers' || $settingName === 'public' || (auth != null && (auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || root.child('administrators').child(auth.uid).child('active').val() === true))",
+        ".write": "auth != null && (auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || (root.child('administrators').child(auth.uid).child('active').val() === true && (root.child('administrators').child(auth.uid).child('role').val() === 'super_admin' || root.child('administrators').child(auth.uid).child('permissions').child('providerConfig').val() === true)))"
+      }
+    },
+    "announcements": {
+      ".read": "auth != null",
+      ".write": "auth != null && (auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || (root.child('administrators').child(auth.uid).child('active').val() === true && (root.child('administrators').child(auth.uid).child('role').val() === 'super_admin' || root.child('administrators').child(auth.uid).child('permissions').child('announcementManagement').val() === true)))"
+    },
+    "promptTemplates": {
+      ".read": "auth != null",
+      ".write": "auth != null && (auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || (root.child('administrators').child(auth.uid).child('active').val() === true && (root.child('administrators').child(auth.uid).child('role').val() === 'super_admin' || root.child('administrators').child(auth.uid).child('permissions').child('promptManagement').val() === true)))"
+    },
+    "auditLogs": {
+      ".indexOn": ["createdAt", "actorUid"],
+      ".read": "auth != null && (auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || (root.child('administrators').child(auth.uid).child('active').val() === true && (root.child('administrators').child(auth.uid).child('role').val() === 'super_admin' || root.child('administrators').child(auth.uid).child('permissions').child('analyticsAccess').val() === true)))",
+      "$logId": {
+        ".write": "auth != null && !data.exists() && (auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || root.child('administrators').child(auth.uid).child('active').val() === true || !root.child('administrators').exists())"
+      }
+    },
+    "notifications": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && (auth.uid === $uid || auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || root.child('administrators').child(auth.uid).child('active').val() === true || (root.child('subscriptions').child(auth.uid).child('plan').val() === 'premium' && root.child('subscriptions').child(auth.uid).child('status').val() === 'active' && newData.child('type').val() === 'team'))"
+      }
+    },
+    "siteAnalytics": {
+      "$projectId": {
+        ".read": "auth != null && (root.child('userProjects').child(auth.uid).child($projectId).exists() || auth.uid === 'REPLACE_WITH_ROOT_SUPER_ADMIN_UID' || (root.child('administrators').child(auth.uid).child('active').val() === true && (root.child('administrators').child(auth.uid).child('role').val() === 'super_admin' || root.child('administrators').child(auth.uid).child('permissions').child('analyticsAccess').val() === true)))",
+        "events": {
+          "$eventId": {
+            ".write": "!data.exists() && newData.child('slug').isString() && newData.child('projectId').val() === $projectId && newData.child('timestamp').isNumber()"
+          }
+        }
+      }
+    }
+  }
+}

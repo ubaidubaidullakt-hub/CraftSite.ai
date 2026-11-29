@@ -1,0 +1,875 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CraftSite — Standalone User Studio (SHTML)</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f7f7f8;
+      --border: #e4e4e7;
+      --fg: #09090b;
+      --muted: #52525b;
+      --accent: #2563eb;
+      --danger: #dc2626;
+      --ok: #16a34a;
+    }
+    html.dark {
+      --bg: #09090b;
+      --surface: #121215;
+      --border: #27272a;
+      --fg: #fafafa;
+      --muted: #a1a1aa;
+      --accent: #3b82f6;
+      --danger: #f87171;
+      --ok: #4ade80;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.5;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    .hidden { display: none !important; }
+    .container { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+    .topbar {
+      height: 58px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      background: var(--bg);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { font-weight: 800; font-size: 16px; letter-spacing: -0.02em; }
+    .nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .btn:hover { background: var(--surface); }
+    .btn-primary {
+      background: var(--fg);
+      color: var(--bg);
+      border-color: var(--fg);
+    }
+    .btn-primary:hover { opacity: 0.9; background: var(--fg); }
+    .btn-danger { color: var(--danger); border-color: var(--danger); }
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg);
+      padding: 20px;
+    }
+    .surface { background: var(--surface); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .input, .textarea, .select {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      font-size: 13px;
+    }
+    .label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .alert {
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 12px;
+      margin-bottom: 14px;
+    }
+    .alert-err { border-color: var(--danger); color: var(--danger); }
+    .workspace {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      min-height: calc(100vh - 59px);
+    }
+    @media (max-width: 900px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+    .pane-left {
+      border-right: 1px solid var(--border);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .pane-right {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    iframe {
+      width: 100%;
+      height: 520px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+    }
+    .file-list { max-height: 220px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+    .file-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .file-row:last-child { border-bottom: none; }
+    .file-row.active { background: var(--fg); color: var(--bg); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <span class="brand">CraftSite</span>
+      <span id="plan-tag" class="muted mono hidden">FREE</span>
+    </div>
+    <nav class="nav">
+      <button type="button" id="nav-dash" class="btn hidden">Dashboard</button>
+      <button type="button" id="nav-keys" class="btn hidden">API Keys</button>
+      <button type="button" id="nav-pricing" class="btn">Pricing</button>
+      <button type="button" id="nav-account" class="btn hidden">Account</button>
+      <button type="button" id="theme-toggle" class="btn">Switch Theme</button>
+      <button type="button" id="logout-btn" class="btn btn-danger hidden">Sign Out</button>
+    </nav>
+  </header>
+
+  <div id="file-mode-warning" class="container hidden" style="margin-top:16px;">
+    <div class="alert alert-err">
+      <strong>file:// Protocol Limitation Detected:</strong> Browser security restricts Firebase Authentication persistence and cross-origin storage when opened directly via <code>file://</code>. Serve this folder over local HTTP (e.g. <code>npx serve .</code> or <code>python3 -m http.server 8080</code>) for full Firebase Auth and AI operations.
+    </div>
+  </div>
+
+  <!-- AUTH VIEW -->
+  <main id="view-auth" class="container" style="max-width:440px;padding-top:48px;padding-bottom:48px;">
+    <div class="card">
+      <h1 id="auth-title" style="margin:0 0 6px;font-size:22px;">Sign in to CraftSite</h1>
+      <p class="muted" style="margin:0 0 18px;">Standalone SHTML Studio connected to Firebase Realtime Database</p>
+      <div id="auth-error" class="alert alert-err hidden"></div>
+
+      <form id="auth-form" style="display:flex;flex-direction:column;gap:12px;">
+        <div id="auth-name-wrap" class="hidden">
+          <label class="label" for="auth-name">Full Name</label>
+          <input class="input" id="auth-name" type="text" placeholder="Alex Rivera" />
+        </div>
+        <div>
+          <label class="label" for="auth-email">Email</label>
+          <input class="input" id="auth-email" type="email" required placeholder="you@domain.com" />
+        </div>
+        <div>
+          <label class="label" for="auth-pass">Password</label>
+          <input class="input" id="auth-pass" type="password" required placeholder="••••••••" />
+        </div>
+        <button type="submit" class="btn btn-primary" id="auth-submit">Sign In</button>
+      </form>
+
+      <div style="margin-top:14px;display:flex;justify-content:space-between;font-size:12px;">
+        <button type="button" id="toggle-auth-mode" class="btn">Create an account</button>
+        <button type="button" id="reset-pass-btn" class="btn">Forgot password?</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- DASHBOARD VIEW -->
+  <main id="view-dashboard" class="container hidden" style="padding-top:28px;padding-bottom:48px;">
+    <div id="announcement-banner" class="alert surface hidden"></div>
+    <div class="grid-4" style="margin-bottom:24px;">
+      <div class="card"><span class="muted">Active Projects</span><div id="stat-projects" style="font-size:24px;font-weight:700;margin-top:4px;">0</div></div>
+      <div class="card"><span class="muted">Published Sites</span><div id="stat-published" style="font-size:24px;font-weight:700;margin-top:4px;">0</div></div>
+      <div class="card"><span class="muted">Storage Used</span><div id="stat-storage" style="font-size:24px;font-weight:700;margin-top:4px;">0 B</div></div>
+      <div class="card"><span class="muted">Subscription</span><div id="stat-plan" style="font-size:24px;font-weight:700;margin-top:4px;">Free</div></div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <h2 style="margin:0 0 12px;font-size:16px;">Create New Website Project</h2>
+      <form id="create-project-form" class="grid-2">
+        <input class="input" id="new-proj-name" required placeholder="Project name (e.g. Portfolio 2026)" />
+        <input class="input" id="new-proj-desc" placeholder="Brief website description" />
+        <button type="submit" class="btn btn-primary">Create Project</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 12px;font-size:16px;">Your Projects</h2>
+      <div id="projects-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+    </div>
+  </main>
+
+  <!-- STUDIO WORKSPACE VIEW -->
+  <section id="view-studio" class="workspace hidden">
+    <div class="pane-left">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong id="studio-project-title">Project</strong>
+        <button type="button" id="back-to-dash" class="btn">Back</button>
+      </div>
+      <div class="grid-2" style="gap:8px;">
+        <select id="studio-provider" class="select">
+          <option value="gemini">Google Gemini</option>
+          <option value="openai">OpenAI</option>
+          <option value="openrouter">OpenRouter</option>
+          <option value="anthropic">Anthropic Claude</option>
+        </select>
+        <select id="studio-model" class="select"></select>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <select id="studio-mode" class="select">
+          <option value="stream">Mode A: Live Stream</option>
+          <option value="file-by-file">Mode B: File-by-File</option>
+        </select>
+        <button type="button" id="publish-open-btn" class="btn btn-primary">Publish</button>
+      </div>
+      <div id="studio-chat" class="card surface" style="flex:1;min-height:200px;max-height:300px;overflow-y:auto;padding:12px;font-size:12px;white-space:pre-wrap;"></div>
+      <div id="studio-ai-error" class="alert alert-err hidden"></div>
+      <textarea id="studio-prompt" class="textarea" rows="3" placeholder="Describe the website to build or update…"></textarea>
+      <div style="display:flex;gap:8px;">
+        <button type="button" id="studio-send" class="btn btn-primary" style="flex:1;">Generate Website</button>
+        <button type="button" id="studio-stop" class="btn btn-danger hidden">Stop</button>
+      </div>
+    </div>
+
+    <div class="pane-right">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div style="display:flex;gap:6px;">
+          <button type="button" id="tab-preview" class="btn btn-primary">Live Preview</button>
+          <button type="button" id="tab-code" class="btn">Files & Code</button>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn vp-btn" data-w="100%">Desktop</button>
+          <button type="button" class="btn vp-btn" data-w="768px">Tablet</button>
+          <button type="button" class="btn vp-btn" data-w="375px">Mobile</button>
+        </div>
+      </div>
+
+      <div id="panel-preview" style="display:flex;justify-content:center;">
+        <iframe id="preview-frame" sandbox="allow-scripts allow-forms allow-modals"></iframe>
+      </div>
+
+      <div id="panel-code" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="new-file-path" class="input mono" style="max-width:220px;" placeholder="about.html" />
+          <button type="button" id="btn-new-file" class="btn">+ New File</button>
+          <button type="button" id="btn-save-file" class="btn btn-primary">Save File</button>
+          <span id="code-tier-note" class="muted" style="align-self:center;"></span>
+        </div>
+        <div id="studio-files" class="file-list"></div>
+        <textarea id="code-editor" class="textarea mono" rows="16"></textarea>
+      </div>
+
+      <div id="publish-box" class="card surface hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong>Publish Website Snapshot</strong>
+          <button type="button" id="publish-close" class="btn">Close</button>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <input id="publish-slug" class="input mono" placeholder="my-site-slug" />
+          <button type="button" id="publish-confirm" class="btn btn-primary">Confirm Publish</button>
+        </div>
+        <p id="publish-status" class="muted" style="margin-top:8px;"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- API KEYS VIEW -->
+  <main id="view-keys" class="container hidden" style="padding-top:28px;padding-bottom:48px;">
+    <div class="alert surface">
+      <strong>Security Notice:</strong> API keys stay in browser memory for this session only, are never written to Firebase RTDB, and are cleared on logout.
+    </div>
+    <div class="grid-2" id="keys-grid"></div>
+  </main>
+
+  <!-- PRICING VIEW -->
+  <main id="view-pricing" class="container hidden" style="padding-top:28px;padding-bottom:48px;">
+    <h1 style="margin:0 0 8px;">CraftSite Plans</h1>
+    <p class="muted" style="margin:0 0 20px;">Manual Telegram verification activates Premium access.</p>
+    <div class="grid-2">
+      <div class="card">
+        <h2 style="margin:0 0 4px;">Free Plan — $0</h2>
+        <p class="muted">3 active projects · 5 MB/project · BYOK AI generation · Read-only code · Slug publishing</p>
+      </div>
+      <div class="card surface">
+        <h2 style="margin:0 0 4px;" id="pricing-prem-title">Premium Plan — $19/mo</h2>
+        <p class="muted" id="pricing-tg-msg">Contact administrator on Telegram for manual activation.</p>
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+          <a id="pricing-tg-link" href="https://t.me/craftsite_admin" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="text-decoration:none;">Contact Super Admin on Telegram</a>
+          <button type="button" id="copy-tg-msg" class="btn">Copy Request Message</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ACCOUNT VIEW -->
+  <main id="view-account" class="container hidden" style="max-width:560px;padding-top:28px;padding-bottom:48px;">
+    <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+      <h2 style="margin:0;">Account Profile</h2>
+      <div>
+        <label class="label" for="acc-name-input">Display Name</label>
+        <input id="acc-name-input" class="input" />
+      </div>
+      <p class="muted mono" id="acc-meta"></p>
+      <p class="muted" id="acc-status"></p>
+      <button type="button" id="acc-save-btn" class="btn btn-primary">Save Name</button>
+    </div>
+  </main>
+
+  <!-- Firebase Compat SDKs (Self-Contained Browser Execution) -->
+  <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-database-compat.js"></script>
+  <script>
+    (function () {
+      const firebaseConfig = {
+        apiKey: "AIzaSyA3nqvLXVD9HO4CWmEzaOJwLVW7ueoDerg",
+        authDomain: "craftsite-e7780.firebaseapp.com",
+        databaseURL: "https://craftsite-e7780-default-rtdb.firebaseio.com",
+        projectId: "craftsite-e7780",
+        storageBucket: "craftsite-e7780.firebasestorage.app",
+        messagingSenderId: "485026058661",
+        appId: "1:485026058661:web:3fa5070236cee1c574984c",
+        measurementId: "G-Y9JPTD07VY"
+      };
+
+      if (window.location.protocol === "file:") {
+        document.getElementById("file-mode-warning").classList.remove("hidden");
+      }
+
+      firebase.initializeApp(firebaseConfig);
+      const auth = firebase.auth();
+      const db = firebase.database();
+
+      const RESERVED = new Set(["login","signup","forgot-password","pricing","dashboard","projects","editor","settings","billing","account","admin","api","assets","preview"]);
+      const keyVault = {}; // Strictly RAM-only
+
+      let currentUser = null;
+      let userProfile = null;
+      let isPremium = false;
+      let activePlan = { limits: { maxActiveProjects: 3, maxProjectStorageBytes: 5 * 1024 * 1024, maxFilesPerProject: 50 } };
+      let isSignup = false;
+      let currentProject = null;
+      let currentFiles = [];
+      let activeFilePath = "index.html";
+      let abortCtrl = null;
+
+      // Theme switching
+      const rootEl = document.documentElement;
+      if (localStorage.getItem("craftsite_theme") === "dark") rootEl.classList.add("dark");
+      document.getElementById("theme-toggle").onclick = () => {
+        rootEl.classList.toggle("dark");
+        localStorage.setItem("craftsite_theme", rootEl.classList.contains("dark") ? "dark" : "light");
+      };
+
+      const views = ["auth", "dashboard", "studio", "keys", "pricing", "account"];
+      function showView(name) {
+        views.forEach(v => document.getElementById("view-" + v).classList.toggle("hidden", v !== name));
+      }
+
+      function bytesFmt(b) {
+        if (!b) return "0 B";
+        if (b < 1024) return b + " B";
+        if (b < 1048576) return (b / 1024).toFixed(1) + " KB";
+        return (b / 1048576).toFixed(2) + " MB";
+      }
+
+      function pathToId(p) {
+        const bytes = new TextEncoder().encode(p);
+        return "f_" + Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
+      }
+
+      // Navigation
+      document.getElementById("nav-dash").onclick = () => { showView("dashboard"); loadDashboard(); };
+      document.getElementById("nav-keys").onclick = () => { showView("keys"); renderKeysGrid(); };
+      document.getElementById("nav-pricing").onclick = () => { showView("pricing"); loadPricing(); };
+      document.getElementById("nav-account").onclick = () => { showView("account"); renderAccount(); };
+      document.getElementById("logout-btn").onclick = async () => {
+        Object.keys(keyVault).forEach(k => delete keyVault[k]);
+        await auth.signOut();
+      };
+
+      // Auth handlers
+      document.getElementById("toggle-auth-mode").onclick = () => {
+        isSignup = !isSignup;
+        document.getElementById("auth-title").textContent = isSignup ? "Create CraftSite Account" : "Sign in to CraftSite";
+        document.getElementById("auth-submit").textContent = isSignup ? "Create Account" : "Sign In";
+        document.getElementById("toggle-auth-mode").textContent = isSignup ? "Back to Sign In" : "Create an account";
+        document.getElementById("auth-name-wrap").classList.toggle("hidden", !isSignup);
+      };
+
+      document.getElementById("reset-pass-btn").onclick = async () => {
+        const email = document.getElementById("auth-email").value.trim();
+        const errEl = document.getElementById("auth-error");
+        if (!email) { errEl.textContent = "Enter your email above first."; errEl.classList.remove("hidden"); return; }
+        try {
+          await auth.sendPasswordResetEmail(email);
+          errEl.textContent = "Password reset email sent to " + email;
+          errEl.classList.remove("hidden");
+        } catch (e) { errEl.textContent = e.message; errEl.classList.remove("hidden"); }
+      };
+
+      document.getElementById("auth-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const errEl = document.getElementById("auth-error");
+        errEl.classList.add("hidden");
+        const email = document.getElementById("auth-email").value.trim();
+        const pass = document.getElementById("auth-pass").value;
+        const name = document.getElementById("auth-name").value.trim();
+        try {
+          if (isSignup) {
+            if (!name || pass.length < 6) throw new Error("Name and 6+ char password required.");
+            const cred = await auth.createUserWithEmailAndPassword(email, pass);
+            await cred.user.updateProfile({ displayName: name });
+            const now = Date.now();
+            await db.ref("users/" + cred.user.uid).set({ uid: cred.user.uid, name, email, suspended: false, createdAt: now, updatedAt: now });
+            await db.ref("subscriptions/" + cred.user.uid).set({ uid: cred.user.uid, plan: "free", status: "active", startDate: now, expiresAt: null });
+          } else {
+            await auth.signInWithEmailAndPassword(email, pass);
+          }
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.classList.remove("hidden");
+        }
+      };
+
+      auth.onAuthStateChanged(async (user) => {
+        currentUser = user;
+        const authed = Boolean(user);
+        ["nav-dash", "nav-keys", "nav-account", "logout-btn", "plan-tag"].forEach(id => {
+          document.getElementById(id).classList.toggle("hidden", !authed);
+        });
+        if (!user) {
+          showView("auth");
+          return;
+        }
+        const [uSnap, sSnap, pSnap] = await Promise.all([
+          db.ref("users/" + user.uid).get(),
+          db.ref("subscriptions/" + user.uid).get(),
+          db.ref("plans").get()
+        ]);
+        userProfile = uSnap.val() || { uid: user.uid, name: user.displayName || user.email, email: user.email };
+        const sub = sSnap.val() || { plan: "free", status: "active", expiresAt: null };
+        isPremium = sub.plan === "premium" && sub.status === "active" && (!sub.expiresAt || sub.expiresAt > Date.now());
+        const plans = pSnap.val() || {};
+        if (isPremium && plans.premium) activePlan = plans.premium;
+        else if (plans.free) activePlan = plans.free;
+
+        document.getElementById("plan-tag").textContent = isPremium ? "PREMIUM" : "FREE";
+        document.getElementById("stat-plan").textContent = isPremium ? "Premium" : "Free";
+        showView("dashboard");
+        loadDashboard();
+      });
+
+      async function loadDashboard() {
+        if (!currentUser) return;
+        const [projSnap, annSnap] = await Promise.all([
+          db.ref("userProjects/" + currentUser.uid).get(),
+          db.ref("announcements").get().catch(() => null)
+        ]);
+        const list = projSnap.exists() ? Object.values(projSnap.val()) : [];
+        list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+        document.getElementById("stat-projects").textContent = list.length + " / " + (activePlan.limits?.maxActiveProjects || 3);
+        document.getElementById("stat-published").textContent = String(list.filter(p => p.publishedSlug).length);
+        const totalBytes = list.reduce((a, p) => a + (p.totalEncodedBytes || 0), 0);
+        document.getElementById("stat-storage").textContent = bytesFmt(totalBytes);
+
+        const annBanner = document.getElementById("announcement-banner");
+        if (annSnap && annSnap.exists()) {
+          const anns = Object.values(annSnap.val()).filter(a => a.published);
+          if (anns.length) {
+            annBanner.textContent = anns[0].title + ": " + anns[0].message;
+            annBanner.classList.remove("hidden");
+          }
+        }
+
+        const container = document.getElementById("projects-list");
+        container.innerHTML = "";
+        if (!list.length) {
+          container.innerHTML = '<p class="muted">No projects created yet.</p>';
+          return;
+        }
+        list.forEach(p => {
+          const row = document.createElement("div");
+          row.className = "card surface";
+          row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px;";
+          row.innerHTML = `<div><strong>${p.name}</strong><div class="muted mono">${p.fileCount || 0} files · ${bytesFmt(p.totalEncodedBytes || 0)} ${p.publishedSlug ? "· /" + p.publishedSlug : ""}</div></div>`;
+          const actions = document.createElement("div");
+          actions.style.cssText = "display:flex;gap:8px;";
+          const openBtn = document.createElement("button");
+          openBtn.className = "btn btn-primary";
+          openBtn.textContent = "Open Studio";
+          openBtn.onclick = () => openProjectStudio(p);
+          const delBtn = document.createElement("button");
+          delBtn.className = "btn btn-danger";
+          delBtn.textContent = "Delete";
+          delBtn.onclick = async () => {
+            if (delBtn.dataset.armed !== "1") {
+              delBtn.dataset.armed = "1";
+              delBtn.textContent = "Confirm Delete";
+              return;
+            }
+            await db.ref("userProjects/" + currentUser.uid + "/" + p.id).remove();
+            await db.ref("projectFiles/" + currentUser.uid + "/" + p.id).remove();
+            loadDashboard();
+          };
+          actions.append(openBtn, delBtn);
+          row.appendChild(actions);
+          container.appendChild(row);
+        });
+      }
+
+      document.getElementById("create-project-form").onsubmit = async (e) => {
+        e.preventDefault();
+        if (!currentUser) return;
+        const name = document.getElementById("new-proj-name").value.trim();
+        const desc = document.getElementById("new-proj-desc").value.trim();
+        const ref = db.ref("userProjects/" + currentUser.uid).push();
+        const now = Date.now();
+        const starterHtml = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name}</title><link rel="stylesheet" href="style.css"></head><body><main style="max-width:720px;margin:64px auto;padding:0 20px;font-family:system-ui"><h1>${name}</h1><p>${desc || "Built with CraftSite SHTML"}</p></main></body></html>`;
+        const starterCss = `body{margin:0;background:#fff;color:#09090b;}`;
+        const f1 = { id: pathToId("index.html"), name: "index.html", path: "index.html", type: "file", mimeType: "text/html", encoding: "utf8", content: starterHtml, originalSize: starterHtml.length, encodedSize: starterHtml.length, createdAt: now, updatedAt: now };
+        const f2 = { id: pathToId("style.css"), name: "style.css", path: "style.css", type: "file", mimeType: "text/css", encoding: "utf8", content: starterCss, originalSize: starterCss.length, encodedSize: starterCss.length, createdAt: now, updatedAt: now };
+        const summary = { id: ref.key, ownerUid: currentUser.uid, name, description: desc, status: "active", fileCount: 2, folderCount: 0, totalEncodedBytes: f1.encodedSize + f2.encodedSize, createdAt: now, updatedAt: now };
+        await ref.set(summary);
+        await db.ref("projectFiles/" + currentUser.uid + "/" + ref.key).set({ [f1.id]: f1, [f2.id]: f2 });
+        document.getElementById("new-proj-name").value = "";
+        document.getElementById("new-proj-desc").value = "";
+        loadDashboard();
+      };
+
+      // Studio Workspace
+      async function openProjectStudio(proj) {
+        currentProject = proj;
+        document.getElementById("studio-project-title").textContent = proj.name;
+        document.getElementById("publish-slug").value = proj.publishedSlug || proj.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
+        const [fSnap, cSnap] = await Promise.all([
+          db.ref("projectFiles/" + currentUser.uid + "/" + proj.id).get(),
+          db.ref("projectChats/" + currentUser.uid + "/" + proj.id).get()
+        ]);
+        currentFiles = fSnap.exists() ? Object.values(fSnap.val()) : [];
+        const chats = cSnap.exists() ? Object.values(cSnap.val()).sort((a, b) => a.createdAt - b.createdAt) : [];
+        document.getElementById("studio-chat").textContent = chats.map(c => `[${c.role.toUpperCase()}] ${c.content}`).join("\n\n") || "Ready for prompts.";
+        renderStudioFiles();
+        renderPreview();
+        populateStudioModels();
+        showView("studio");
+      }
+
+      document.getElementById("back-to-dash").onclick = () => { showView("dashboard"); loadDashboard(); };
+      document.getElementById("tab-preview").onclick = () => {
+        document.getElementById("panel-preview").classList.remove("hidden");
+        document.getElementById("panel-code").classList.add("hidden");
+      };
+      document.getElementById("tab-code").onclick = () => {
+        document.getElementById("panel-preview").classList.add("hidden");
+        document.getElementById("panel-code").classList.remove("hidden");
+      };
+      document.querySelectorAll(".vp-btn").forEach(btn => {
+        btn.onclick = () => { document.getElementById("preview-frame").style.width = btn.dataset.w; };
+      });
+
+      function renderStudioFiles() {
+        const listEl = document.getElementById("studio-files");
+        listEl.innerHTML = "";
+        const editorEl = document.getElementById("code-editor");
+        editorEl.readOnly = !isPremium;
+        document.getElementById("code-tier-note").textContent = isPremium ? "Premium: Editable" : "Free: View-Only";
+
+        currentFiles.filter(f => f.type === "file").forEach(f => {
+          const row = document.createElement("div");
+          row.className = "file-row mono" + (f.path === activeFilePath ? " active" : "");
+          row.textContent = f.path + " (" + bytesFmt(f.encodedSize) + ")";
+          row.onclick = () => {
+            activeFilePath = f.path;
+            editorEl.value = f.content;
+            renderStudioFiles();
+          };
+          listEl.appendChild(row);
+        });
+        const cur = currentFiles.find(f => f.path === activeFilePath);
+        if (cur) editorEl.value = cur.content;
+      }
+
+      function renderPreview() {
+        const idx = currentFiles.find(f => f.path === "index.html") || currentFiles.find(f => f.path.endsWith(".html"));
+        if (!idx) { document.getElementById("preview-frame").srcdoc = "<p>No index.html</p>"; return; }
+        let html = idx.content;
+        currentFiles.forEach(f => {
+          if (f.path.endsWith(".css")) {
+            html = html.replace(new RegExp(`<link[^>]*href=["']${f.path}["'][^>]*>`, "gi"), `<style>${f.content}</style>`);
+          }
+          if (f.path.endsWith(".js")) {
+            html = html.replace(new RegExp(`<script[^>]*src=["']${f.path}["'][^>]*><\\/script>`, "gi"), `<script>${f.content}<\/script>`);
+          }
+        });
+        document.getElementById("preview-frame").srcdoc = html;
+      }
+
+      document.getElementById("btn-save-file").onclick = async () => {
+        const noteEl = document.getElementById("code-tier-note");
+        if (!isPremium) {
+          noteEl.textContent = "Manual source editing requires Premium.";
+          return;
+        }
+        const content = document.getElementById("code-editor").value;
+        const now = Date.now();
+        const rec = { id: pathToId(activeFilePath), name: activeFilePath.split("/").pop(), path: activeFilePath, type: "file", mimeType: "text/plain", encoding: "utf8", content, originalSize: content.length, encodedSize: content.length, createdAt: now, updatedAt: now };
+        await db.ref("projectFiles/" + currentUser.uid + "/" + currentProject.id + "/" + rec.id).set(rec);
+        const snap = await db.ref("projectFiles/" + currentUser.uid + "/" + currentProject.id).get();
+        currentFiles = Object.values(snap.val() || {});
+        renderStudioFiles();
+        renderPreview();
+        noteEl.textContent = "Saved.";
+      };
+
+      document.getElementById("btn-new-file").onclick = async () => {
+        const inputEl = document.getElementById("new-file-path");
+        const p = inputEl.value.trim();
+        if (!p) {
+          document.getElementById("code-tier-note").textContent = "Enter a file path first (e.g. about.html).";
+          return;
+        }
+        const now = Date.now();
+        const rec = { id: pathToId(p), name: p.split("/").pop(), path: p, type: "file", mimeType: "text/html", encoding: "utf8", content: "<!doctype html><html><body><h1>New File</h1></body></html>", originalSize: 52, encodedSize: 52, createdAt: now, updatedAt: now };
+        await db.ref("projectFiles/" + currentUser.uid + "/" + currentProject.id + "/" + rec.id).set(rec);
+        currentFiles.push(rec);
+        activeFilePath = rec.path;
+        inputEl.value = "";
+        renderStudioFiles();
+      };
+
+      // Publishing
+      document.getElementById("publish-open-btn").onclick = () => document.getElementById("publish-box").classList.remove("hidden");
+      document.getElementById("publish-close").onclick = () => document.getElementById("publish-box").classList.add("hidden");
+      document.getElementById("publish-confirm").onclick = async () => {
+        const raw = document.getElementById("publish-slug").value.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-");
+        const statusEl = document.getElementById("publish-status");
+        if (raw.length < 3 || RESERVED.has(raw)) { statusEl.textContent = "Invalid or reserved slug."; return; }
+        const existing = await db.ref("publishedSites/" + raw).get();
+        if (existing.exists() && existing.val().projectId !== currentProject.id) { statusEl.textContent = "Slug already taken."; return; }
+        const filesMap = {};
+        let total = 0;
+        currentFiles.filter(f => f.type === "file").forEach(f => {
+          total += f.encodedSize || 0;
+          filesMap[f.id] = { path: f.path, mimeType: f.mimeType, encoding: f.encoding, content: f.content };
+        });
+        await db.ref("publishedSites/" + raw).set({
+          slug: raw, projectId: currentProject.id, ownerUid: currentUser.uid, ownerName: userProfile.name,
+          siteTitle: currentProject.name, status: "active", fileCount: Object.keys(filesMap).length,
+          totalEncodedBytes: total, publishedAt: Date.now(), updatedAt: Date.now(), files: filesMap
+        });
+        await db.ref("userProjects/" + currentUser.uid + "/" + currentProject.id + "/publishedSlug").set(raw);
+        statusEl.textContent = "Published! Public URL path: /" + raw;
+      };
+
+      // BYOK Key Manager + Server-Side Gemini Generation
+      const providerNames = { gemini: "Google Gemini", openai: "OpenAI", openrouter: "OpenRouter", anthropic: "Anthropic Claude" };
+      async function ensureServerGeminiLoaded() {
+        if (keyVault.gemini) return keyVault.gemini;
+        try {
+          const models = await fetchProviderModels("gemini", "");
+          keyVault.gemini = { apiKey: "", models, selectedModel: models[0] || "gemini-4-hydrogen" };
+          return keyVault.gemini;
+        } catch {
+          return null;
+        }
+      }
+
+      function renderKeysGrid() {
+        const grid = document.getElementById("keys-grid");
+        grid.innerHTML = "";
+        Object.keys(providerNames).forEach(pid => {
+          const sess = keyVault[pid];
+          const card = document.createElement("div");
+          card.className = "card";
+          if (pid === "gemini") {
+            card.innerHTML = `<h3 style="margin:0 0 8px;font-size:15px;">${providerNames[pid]}</h3>
+              <div style="display:flex;gap:8px;margin-bottom:8px;align-items:center;justify-content:space-between;">
+                <span class="muted">Server-managed via /api/gemini/*</span>
+                <button type="button" id="verify-${pid}" class="btn btn-primary">Refresh Models</button>
+              </div>
+              <p class="muted" id="kstatus-${pid}">${sess ? "Connected (" + sess.models.length + " models)" : "Checking server models…"}</p>`;
+          } else {
+            card.innerHTML = `<h3 style="margin:0 0 8px;font-size:15px;">${providerNames[pid]}</h3>
+              <div style="display:flex;gap:8px;margin-bottom:8px;">
+                <input type="password" id="key-${pid}" class="input mono" placeholder="Paste API key (RAM only)" />
+                <button type="button" id="verify-${pid}" class="btn btn-primary">Verify</button>
+              </div>
+              <p class="muted" id="kstatus-${pid}">${sess ? "Connected (" + sess.models.length + " models)" : "Not connected"}</p>`;
+          }
+          grid.appendChild(card);
+          card.querySelector("#verify-" + pid).onclick = async () => {
+            const key = pid === "gemini" ? "" : card.querySelector("#key-" + pid).value.trim();
+            const st = card.querySelector("#kstatus-" + pid);
+            st.textContent = "Verifying & discovering models…";
+            try {
+              const models = await fetchProviderModels(pid, key);
+              keyVault[pid] = { apiKey: key, models, selectedModel: models[0] };
+              st.textContent = "Verified! Loaded " + models.length + " live models.";
+              const inputEl = card.querySelector("#key-" + pid);
+              if (inputEl) inputEl.value = "";
+            } catch (e) { st.textContent = "Error: " + e.message; }
+          };
+        });
+        void ensureServerGeminiLoaded().then((sess) => {
+          const st = document.getElementById("kstatus-gemini");
+          if (st && sess) st.textContent = "Connected via server (" + sess.models.length + " models)";
+        });
+      }
+
+      async function fetchProviderModels(pid, key) {
+        if (pid === "gemini") {
+          const r = await fetch("/api/gemini/models");
+          const d = await r.json();
+          if (!r.ok) throw new Error(d.error || "HTTP " + r.status);
+          return (d.models || []).map(m => m.id);
+        }
+        if (pid === "openai") {
+          const r = await fetch("https://api.openai.com/v1/models", { headers: { Authorization: "Bearer " + key } });
+          const d = await r.json();
+          if (!r.ok) throw new Error(d.error?.message || "HTTP " + r.status);
+          return (d.data || []).map(m => m.id);
+        }
+        if (pid === "openrouter") {
+          const r = await fetch("https://openrouter.ai/api/v1/models", { headers: { Authorization: "Bearer " + key } });
+          const d = await r.json();
+          if (!r.ok) throw new Error(d.error?.message || "HTTP " + r.status);
+          return (d.data || []).map(m => m.id);
+        }
+        const r = await fetch("https://api.anthropic.com/v1/models", { headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" } });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error?.message || "HTTP " + r.status);
+        return (d.data || []).map(m => m.id);
+      }
+
+      async function populateStudioModels() {
+        const pid = document.getElementById("studio-provider").value;
+        const sel = document.getElementById("studio-model");
+        sel.innerHTML = "";
+        let sess = keyVault[pid];
+        if (pid === "gemini" && !sess) {
+          sess = await ensureServerGeminiLoaded();
+        }
+        if (!sess) {
+          const opt = document.createElement("option");
+          opt.textContent = pid === "gemini" ? "Server Gemini unavailable" : "Connect key in API Keys";
+          sel.appendChild(opt);
+          return;
+        }
+        sess.models.forEach(m => {
+          const opt = document.createElement("option");
+          opt.value = m; opt.textContent = m;
+          sel.appendChild(opt);
+        });
+      }
+      document.getElementById("studio-provider").onchange = populateStudioModels;
+
+      document.getElementById("studio-send").onclick = async () => {
+        const pid = document.getElementById("studio-provider").value;
+        let sess = keyVault[pid];
+        const errEl = document.getElementById("studio-ai-error");
+        errEl.classList.add("hidden");
+        if (pid === "gemini" && !sess) {
+          sess = await ensureServerGeminiLoaded();
+        }
+        if (!sess && pid !== "gemini") { errEl.textContent = "Connect and verify your " + providerNames[pid] + " API key first."; errEl.classList.remove("hidden"); return; }
+        const model = document.getElementById("studio-model").value || "gemini-4-hydrogen";
+        const userPrompt = document.getElementById("studio-prompt").value.trim();
+        if (!userPrompt) return;
+
+        abortCtrl = new AbortController();
+        document.getElementById("studio-stop").classList.remove("hidden");
+        const chatEl = document.getElementById("studio-chat");
+        chatEl.textContent += "\n\n[USER] " + userPrompt + "\n[SYSTEM] Generating…";
+
+        try {
+          const sys = "Return complete website files wrapped in <craftsite_ops>[{\"op\":\"create_file\",\"path\":\"index.html\",\"content\":\"...\"}]</craftsite_ops>.";
+          let text = "";
+          if (pid === "gemini") {
+            const r = await fetch("/api/gemini/generate", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ model, systemInstruction: sys, messages: [{ role: "user", content: userPrompt }] }),
+              signal: abortCtrl.signal
+            });
+            const d = await r.json();
+            if (!r.ok) throw new Error(d.error || "HTTP " + r.status);
+            text = d.text || "";
+          } else {
+            const url = pid === "openai" ? "https://api.openai.com/v1/chat/completions" : "https://openrouter.ai/api/v1/chat/completions";
+            const r = await fetch(url, {
+              method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + sess.apiKey },
+              body: JSON.stringify({ model, messages: [{ role: "system", content: sys }, { role: "user", content: userPrompt }] }),
+              signal: abortCtrl.signal
+            });
+            const d = await r.json();
+            if (!r.ok) throw new Error(d.error?.message || "HTTP " + r.status);
+            text = d.choices?.[0]?.message?.content || "";
+          }
+
+          const match = text.match(/<craftsite_ops>([\s\S]*?)<\/craftsite_ops>/i);
+          if (match) {
+            const ops = JSON.parse(match[1]);
+            const now = Date.now();
+            for (const op of ops) {
+              if ((op.op === "create_file" || op.op === "write_file") && op.path) {
+                const rec = { id: pathToId(op.path), name: op.path.split("/").pop(), path: op.path, type: "file", mimeType: op.path.endsWith(".css") ? "text/css" : op.path.endsWith(".js") ? "application/javascript" : "text/html", encoding: "utf8", content: op.content || "", originalSize: (op.content || "").length, encodedSize: (op.content || "").length, createdAt: now, updatedAt: now };
+                await db.ref("projectFiles/" + currentUser.uid + "/" + currentProject.id + "/" + rec.id).set(rec);
+              }
+            }
+            const fSnap = await db.ref("projectFiles/" + currentUser.uid + "/" + currentProject.id).get();
+            currentFiles = Object.values(fSnap.val() || {});
+            renderStudioFiles();
+            renderPreview();
+          }
+          chatEl.textContent += "\n[ASSISTANT] Updated files from " + model;
+          document.getElementById("studio-prompt").value = "";
+        } catch (e) {
+          errEl.textContent = e.message;
+          errEl.classList.remove("hidden");
+        } finally {
+          document.getElementById("studio-stop").classList.add("hidden");
+        }
+      };
+      document.getElementById("studio-stop").onclick = () => abortCtrl?.abort();
+
+      // Pricing & Account
+      async function loadPricing() {
+        const tgSnap = await db.ref("platformSettings/telegram").get();
+        const tg = tgSnap.val() || { telegramUrl: "https://t.me/craftsite_admin", paymentMessage: "Contact admin via Telegram to verify payment." };
+        document.getElementById("pricing-tg-msg").textContent = tg.paymentMessage;
+        const msg = "Hello CraftSite Admin, I want to upgrade to Premium. Account: " + (userProfile?.email || "");
+        document.getElementById("pricing-tg-link").href = tg.telegramUrl.replace(/\/+$/, "") + "?text=" + encodeURIComponent(msg);
+        document.getElementById("copy-tg-msg").onclick = () => navigator.clipboard?.writeText(msg);
+      }
+
+      function renderAccount() {
+        document.getElementById("acc-name-input").value = userProfile?.name || "";
+        document.getElementById("acc-meta").textContent = `${userProfile?.email || ""} · UID: ${currentUser?.uid || ""} · Plan: ${isPremium ? "Premium" : "Free"}`;
+      }
+      document.getElementById("acc-save-btn").onclick = async () => {
+        const name = document.getElementById("acc-name-input").value.trim();
+        if (!name || !currentUser) return;
+        await db.ref("users/" + currentUser.uid + "/name").set(name);
+        userProfile.name = name;
+        document.getElementById("acc-status").textContent = "Display name updated.";
+      };
+    })();
+  </script>
+</body>
+</html>

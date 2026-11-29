@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CraftSite — Standalone Admin Console (SHTML)</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f7f7f8;
+      --border: #e4e4e7;
+      --fg: #09090b;
+      --muted: #52525b;
+      --danger: #dc2626;
+    }
+    html.dark {
+      --bg: #09090b;
+      --surface: #121215;
+      --border: #27272a;
+      --fg: #fafafa;
+      --muted: #a1a1aa;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); line-height: 1.5; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    .hidden { display: none !important; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 24px 20px; }
+    .topbar { height: 58px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; position: sticky; top: 0; background: var(--bg); z-index: 10; }
+    .btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); cursor: pointer; font-size: 12px; font-weight: 600; }
+    .btn-primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+    .btn-danger { color: var(--danger); border-color: var(--danger); }
+    .card { border: 1px solid var(--border); border-radius: 12px; padding: 18px; background: var(--bg); }
+    .surface { background: var(--surface); }
+    .input, .select, .textarea { width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); font-size: 13px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 20px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .muted { color: var(--muted); font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { background: var(--surface); font-weight: 600; }
+    .alert { padding: 10px 14px; border: 1px solid var(--danger); color: var(--danger); border-radius: 8px; font-size: 12px; margin-bottom: 16px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <strong>CraftSite Admin</strong>
+      <span id="admin-role-badge" class="muted mono hidden"></span>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button type="button" id="theme-toggle" class="btn">Switch Theme</button>
+      <button type="button" id="logout-btn" class="btn btn-danger hidden">Sign Out</button>
+    </div>
+  </header>
+
+  <div id="file-mode-warning" class="container hidden">
+    <div class="alert">
+      <strong>file:// Protocol Limitation:</strong> Direct <code>file://</code> opening blocks Firebase Auth persistence in Chrome. Serve via local HTTP (<code>npx serve .</code> or <code>python3 -m http.server 8080</code>) for live database administration.
+    </div>
+  </div>
+
+  <!-- ADMIN LOGIN -->
+  <main id="admin-login-view" class="container" style="max-width:420px;padding-top:48px;">
+    <div class="card">
+      <h1 style="margin:0 0 6px;font-size:20px;">Administrator Sign In</h1>
+      <p class="muted" style="margin:0 0 16px;">Authorized CraftSite administrators only</p>
+      <div id="login-err" class="alert hidden"></div>
+      <form id="login-form" style="display:flex;flex-direction:column;gap:12px;">
+        <input id="adm-email" type="email" class="input" required placeholder="admin@domain.com" />
+        <input id="adm-pass" type="password" class="input" required placeholder="Password" />
+        <button type="submit" class="btn btn-primary">Sign In</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- ADMIN DASHBOARD -->
+  <main id="admin-main-view" class="container hidden">
+    <div id="admin-status-msg" class="card surface muted hidden" style="margin-bottom:14px;padding:10px 14px;"></div>
+    <div class="tabs">
+      <button type="button" class="btn btn-primary tab-btn" data-tab="overview">Overview</button>
+      <button type="button" class="btn tab-btn" data-tab="users">Users</button>
+      <button type="button" class="btn tab-btn" data-tab="subscriptions">Subscriptions</button>
+      <button type="button" class="btn tab-btn" data-tab="administrators">Administrators</button>
+      <button type="button" class="btn tab-btn" data-tab="sites">Published Sites</button>
+      <button type="button" class="btn tab-btn" data-tab="settings">Telegram & Maintenance</button>
+      <button type="button" class="btn tab-btn" data-tab="logs">Audit Logs</button>
+    </div>
+
+    <section id="tab-overview" class="tab-panel">
+      <div class="grid-3" style="margin-bottom:20px;">
+        <div class="card"><span class="muted">Total Users</span><div id="ov-users" style="font-size:24px;font-weight:700;">0</div></div>
+        <div class="card"><span class="muted">Premium Users</span><div id="ov-premium" style="font-size:24px;font-weight:700;">0</div></div>
+        <div class="card"><span class="muted">Published Sites</span><div id="ov-sites" style="font-size:24px;font-weight:700;">0</div></div>
+      </div>
+    </section>
+
+    <section id="tab-users" class="tab-panel hidden">
+      <div class="card" style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody id="users-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-subscriptions" class="tab-panel hidden">
+      <div class="card surface" style="margin-bottom:16px;">
+        <h3 style="margin:0 0 10px;font-size:15px;">Grant / Update Subscription</h3>
+        <form id="sub-form" class="grid-3">
+          <select id="sub-uid" class="select" required></select>
+          <select id="sub-plan" class="select">
+            <option value="premium">Premium Plan</option>
+            <option value="free">Free Plan</option>
+          </select>
+          <input id="sub-days" type="number" class="input" value="30" placeholder="Days" />
+          <button type="submit" class="btn btn-primary">Activate Plan</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="tab-administrators" class="tab-panel hidden">
+      <div class="card surface" style="margin-bottom:16px;">
+        <h3 style="margin:0 0 10px;font-size:15px;">Grant Administrator Access</h3>
+        <form id="grant-admin-form" class="grid-3">
+          <select id="grant-adm-uid" class="select" required></select>
+          <select id="grant-adm-role" class="select">
+            <option value="admin">Delegated Admin</option>
+            <option value="super_admin">Super Admin</option>
+          </select>
+          <button type="submit" class="btn btn-primary">Grant Access</button>
+        </form>
+      </div>
+      <div class="card" style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Action</th></tr></thead>
+          <tbody id="admins-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-sites" class="tab-panel hidden">
+      <div class="card" style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Slug</th><th>Owner</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody id="sites-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-settings" class="tab-panel hidden">
+      <div class="grid-3">
+        <form id="tg-form" class="card" style="display:flex;flex-direction:column;gap:10px;">
+          <h3 style="margin:0;font-size:15px;">Telegram Subscription Settings</h3>
+          <input id="tg-url" class="input mono" placeholder="https://t.me/craftsite_admin" required />
+          <textarea id="tg-msg" class="textarea" rows="3" placeholder="Payment instruction message" required></textarea>
+          <button type="submit" class="btn btn-primary">Save Telegram Settings</button>
+        </form>
+        <form id="maint-form" class="card" style="display:flex;flex-direction:column;gap:10px;">
+          <h3 style="margin:0;font-size:15px;">Maintenance Mode</h3>
+          <label style="font-size:12px;"><input id="maint-enabled" type="checkbox" /> Enable Maintenance Mode</label>
+          <textarea id="maint-msg" class="textarea" rows="3" placeholder="Maintenance notice…"></textarea>
+          <button type="submit" class="btn btn-primary">Save Maintenance</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="tab-logs" class="tab-panel hidden">
+      <div class="card" style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Time</th><th>Action</th><th>Actor</th><th>Details</th></tr></thead>
+          <tbody id="logs-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-database-compat.js"></script>
+  <script>
+    (function () {
+      const firebaseConfig = {
+        apiKey: "AIzaSyA3nqvLXVD9HO4CWmEzaOJwLVW7ueoDerg",
+        authDomain: "craftsite-e7780.firebaseapp.com",
+        databaseURL: "https://craftsite-e7780-default-rtdb.firebaseio.com",
+        projectId: "craftsite-e7780",
+        storageBucket: "craftsite-e7780.firebasestorage.app",
+        messagingSenderId: "485026058661",
+        appId: "1:485026058661:web:3fa5070236cee1c574984c",
+        measurementId: "G-Y9JPTD07VY"
+      };
+
+      if (window.location.protocol === "file:") {
+        document.getElementById("file-mode-warning").classList.remove("hidden");
+      }
+
+      firebase.initializeApp(firebaseConfig);
+      const auth = firebase.auth();
+      const db = firebase.database();
+
+      const rootEl = document.documentElement;
+      if (localStorage.getItem("craftsite_theme") === "dark") rootEl.classList.add("dark");
+      document.getElementById("theme-toggle").onclick = () => {
+        rootEl.classList.toggle("dark");
+        localStorage.setItem("craftsite_theme", rootEl.classList.contains("dark") ? "dark" : "light");
+      };
+
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.onclick = () => {
+          document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("btn-primary"));
+          btn.classList.add("btn-primary");
+          document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+          document.getElementById("tab-" + btn.dataset.tab).classList.remove("hidden");
+        };
+      });
+
+      let currentUser = null;
+      let adminRec = null;
+
+      document.getElementById("login-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const err = document.getElementById("login-err");
+        err.classList.add("hidden");
+        try {
+          await auth.signInWithEmailAndPassword(
+            document.getElementById("adm-email").value.trim(),
+            document.getElementById("adm-pass").value
+          );
+        } catch (ex) {
+          err.textContent = ex.message;
+          err.classList.remove("hidden");
+        }
+      };
+
+      document.getElementById("logout-btn").onclick = () => auth.signOut();
+
+      auth.onAuthStateChanged(async (user) => {
+        currentUser = user;
+        if (!user) {
+          document.getElementById("admin-login-view").classList.remove("hidden");
+          document.getElementById("admin-main-view").classList.add("hidden");
+          document.getElementById("logout-btn").classList.add("hidden");
+          return;
+        }
+        const snap = await db.ref("administrators/" + user.uid).get();
+        if (!snap.exists() || !snap.val().active) {
+          const err = document.getElementById("login-err");
+          err.textContent = "Account does not have active CraftSite administrator permissions.";
+          err.classList.remove("hidden");
+          await auth.signOut();
+          return;
+        }
+        adminRec = snap.val();
+        document.getElementById("admin-role-badge").textContent = adminRec.role.toUpperCase();
+        document.getElementById("admin-role-badge").classList.remove("hidden");
+        document.getElementById("logout-btn").classList.remove("hidden");
+        document.getElementById("admin-login-view").classList.add("hidden");
+        document.getElementById("admin-main-view").classList.remove("hidden");
+        loadAllAdminData();
+      });
+
+      function showAdminStatus(msg) {
+        const el = document.getElementById("admin-status-msg");
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.remove("hidden");
+      }
+
+      async function logAudit(action, details) {
+        const ref = db.ref("auditLogs").push();
+        await ref.set({ id: ref.key, action, category: "admin", actorUid: currentUser.uid, actorEmail: currentUser.email, details, createdAt: Date.now() });
+      }
+
+      async function loadAllAdminData() {
+        const [uSnap, sSnap, stSnap, admSnap, tgSnap, mSnap, lSnap] = await Promise.all([
+          db.ref("users").get().catch(() => null),
+          db.ref("subscriptions").get().catch(() => null),
+          db.ref("publishedSites").get().catch(() => null),
+          db.ref("administrators").get().catch(() => null),
+          db.ref("platformSettings/telegram").get().catch(() => null),
+          db.ref("platformSettings/maintenance").get().catch(() => null),
+          db.ref("auditLogs").get().catch(() => null)
+        ]);
+
+        const users = uSnap && uSnap.exists() ? Object.values(uSnap.val()) : [];
+        const subs = sSnap && sSnap.exists() ? sSnap.val() : {};
+        const sites = stSnap && stSnap.exists() ? Object.values(stSnap.val()) : [];
+        const admins = admSnap && admSnap.exists() ? Object.values(admSnap.val()) : [];
+        const logs = lSnap && lSnap.exists() ? Object.values(lSnap.val()).sort((a, b) => b.createdAt - a.createdAt) : [];
+
+        document.getElementById("ov-users").textContent = String(users.length);
+        document.getElementById("ov-premium").textContent = String(users.filter(u => subs[u.uid]?.plan === "premium" && subs[u.uid]?.status === "active").length);
+        document.getElementById("ov-sites").textContent = String(sites.length);
+
+        const subSel = document.getElementById("sub-uid");
+        const admSel = document.getElementById("grant-adm-uid");
+        subSel.innerHTML = "";
+        admSel.innerHTML = "";
+        const uTbody = document.getElementById("users-tbody");
+        uTbody.innerHTML = "";
+        users.forEach(u => {
+          subSel.innerHTML += `<option value="${u.uid}">${u.name} (${u.email})</option>`;
+          admSel.innerHTML += `<option value="${u.uid}">${u.name} (${u.email})</option>`;
+          const tr = document.createElement("tr");
+          tr.innerHTML = `<td>${u.name}</td><td class="mono">${u.email}</td><td>${u.suspended ? "Suspended" : "Active"}</td>`;
+          const td = document.createElement("td");
+          const b = document.createElement("button");
+          b.className = "btn";
+          b.textContent = u.suspended ? "Restore" : "Suspend";
+          b.onclick = async () => {
+            await db.ref("users/" + u.uid + "/suspended").set(!u.suspended);
+            await logAudit(u.suspended ? "User Restored" : "User Suspended", u.email);
+            loadAllAdminData();
+          };
+          td.appendChild(b);
+          tr.appendChild(td);
+          uTbody.appendChild(tr);
+        });
+
+        const aTbody = document.getElementById("admins-tbody");
+        aTbody.innerHTML = "";
+        admins.forEach(a => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `<td>${a.name}</td><td class="mono">${a.email}</td><td class="mono">${a.role}</td>`;
+          const td = document.createElement("td");
+          const b = document.createElement("button");
+          b.className = "btn btn-danger";
+          b.textContent = "Revoke";
+          b.onclick = async () => {
+            if (a.uid === currentUser.uid) { showAdminStatus("Cannot revoke your own administrator role."); return; }
+            await db.ref("administrators/" + a.uid).remove();
+            await logAudit("Admin Revoked", a.email);
+            loadAllAdminData();
+          };
+          td.appendChild(b);
+          tr.appendChild(td);
+          aTbody.appendChild(tr);
+        });
+
+        const sTbody = document.getElementById("sites-tbody");
+        sTbody.innerHTML = "";
+        sites.forEach(s => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `<td class="mono">/${s.slug}</td><td>${s.ownerName}</td><td>${s.status}</td>`;
+          const td = document.createElement("td");
+          const b = document.createElement("button");
+          b.className = "btn";
+          b.textContent = s.status === "active" ? "Disable" : "Restore";
+          b.onclick = async () => {
+            await db.ref("publishedSites/" + s.slug + "/status").set(s.status === "active" ? "disabled" : "active");
+            await logAudit("Site Moderated", "/" + s.slug);
+            loadAllAdminData();
+          };
+          td.appendChild(b);
+          tr.appendChild(td);
+          sTbody.appendChild(tr);
+        });
+
+        if (tgSnap && tgSnap.exists()) {
+          document.getElementById("tg-url").value = tgSnap.val().telegramUrl || "";
+          document.getElementById("tg-msg").value = tgSnap.val().paymentMessage || "";
+        }
+        if (mSnap && mSnap.exists()) {
+          document.getElementById("maint-enabled").checked = Boolean(mSnap.val().enabled);
+          document.getElementById("maint-msg").value = mSnap.val().message || "";
+        }
+
+        const lTbody = document.getElementById("logs-tbody");
+        lTbody.innerHTML = "";
+        logs.slice(0, 50).forEach(l => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `<td class="mono">${new Date(l.createdAt).toLocaleString()}</td><td>${l.action}</td><td class="mono">${l.actorEmail}</td><td>${l.details}</td>`;
+          lTbody.appendChild(tr);
+        });
+      }
+
+      document.getElementById("sub-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const uid = document.getElementById("sub-uid").value;
+        const plan = document.getElementById("sub-plan").value;
+        const days = Number(document.getElementById("sub-days").value || 30);
+        const expiresAt = plan === "premium" ? Date.now() + days * 86400000 : null;
+        await db.ref("subscriptions/" + uid).set({ uid, plan, status: "active", startDate: Date.now(), expiresAt, grantedByUid: currentUser.uid, activatedAt: Date.now() });
+        await logAudit("Subscription Updated", `${uid} -> ${plan}`);
+        showAdminStatus("Subscription updated.");
+        loadAllAdminData();
+      };
+
+      document.getElementById("grant-admin-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const uid = document.getElementById("grant-adm-uid").value;
+        const role = document.getElementById("grant-adm-role").value;
+        const uSnap = await db.ref("users/" + uid).get();
+        const u = uSnap.val();
+        await db.ref("administrators/" + uid).set({
+          uid, email: u.email, name: u.name, role, active: true,
+          permissions: { userManagement: true, subscriptionManagement: true, planManagement: role === "super_admin", siteModeration: true, announcementManagement: true, providerConfig: role === "super_admin", promptManagement: true, analyticsAccess: true },
+          grantedByUid: currentUser.uid, createdAt: Date.now(), updatedAt: Date.now()
+        });
+        await logAudit("Admin Granted", `${u.email} (${role})`);
+        loadAllAdminData();
+      };
+
+      document.getElementById("tg-form").onsubmit = async (e) => {
+        e.preventDefault();
+        await db.ref("platformSettings/telegram").set({
+          telegramUrl: document.getElementById("tg-url").value.trim(),
+          paymentMessage: document.getElementById("tg-msg").value.trim(),
+          updatedAt: Date.now()
+        });
+        await logAudit("Telegram Settings Updated", "Updated via SHTML Admin");
+        showAdminStatus("Telegram settings saved.");
+      };
+
+      document.getElementById("maint-form").onsubmit = async (e) => {
+        e.preventDefault();
+        await db.ref("platformSettings/maintenance").set({
+          enabled: document.getElementById("maint-enabled").checked,
+          message: document.getElementById("maint-msg").value.trim(),
+          updatedAt: Date.now()
+        });
+        await logAudit("Maintenance Mode Updated", "Updated via SHTML Admin");
+        showAdminStatus("Maintenance settings saved.");
+      };
+    })();
+  </script>
+</body>
+</html>
