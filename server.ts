@@ -24,6 +24,9 @@ import type {
   ProviderConnectionConfig,
 } from './src/types/craftsite.ts';
 import { createCompanionRouter } from './server/companion/router.ts';
+import { createCompanionMcpRouter } from './server/companion/mcp.ts';
+import { createFirebaseAuthGateway } from './server/companion/security.ts';
+import { CompanionRtdbBridge, createFirebaseRtdbTransport } from './server/companion/rtdbBridge.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -3223,17 +3226,37 @@ async function startServer() {
     });
   });
 
-  // CraftSite Companion OAuth 2.0 + REST API v1 + OpenAPI 3.1
+  // CraftSite Companion OAuth 2.0 + REST API v1 + OpenAPI 3.1 + Remote MCP Server
+  const companionFirebaseApiKey =
+    (process.env.FIREBASE_WEB_API_KEY || '').trim() ||
+    'AIzaSyA3nqvLXVD9HO4CWmEzaOJwLVW7ueoDerg';
+  const companionFirebaseDbUrl =
+    (process.env.FIREBASE_DATABASE_URL || '').trim() ||
+    'https://craftsite-e7780-default-rtdb.firebaseio.com';
+  const companionAuthGateway = createFirebaseAuthGateway(companionFirebaseApiKey);
+  const companionRtdbBridge = new CompanionRtdbBridge(
+    createFirebaseRtdbTransport(companionFirebaseDbUrl)
+  );
+
   app.use(
     createCompanionRouter({
-      firebaseApiKey:
-        (process.env.FIREBASE_WEB_API_KEY || '').trim() ||
-        'AIzaSyA3nqvLXVD9HO4CWmEzaOJwLVW7ueoDerg',
-      firebaseDatabaseUrl:
-        (process.env.FIREBASE_DATABASE_URL || '').trim() ||
-        'https://craftsite-e7780-default-rtdb.firebaseio.com',
+      firebaseApiKey: companionFirebaseApiKey,
+      firebaseDatabaseUrl: companionFirebaseDbUrl,
       resolveAppUrl: resolveRequestAppUrl,
       verifyBrowserMutationOrigin: verifyMutationCsrf,
+      authGateway: companionAuthGateway,
+      bridge: companionRtdbBridge,
+    })
+  );
+
+  app.use(
+    createCompanionMcpRouter({
+      firebaseApiKey: companionFirebaseApiKey,
+      firebaseDatabaseUrl: companionFirebaseDbUrl,
+      resolveAppUrl: resolveRequestAppUrl,
+      resolveInternalApiBaseUrl: () => `http://127.0.0.1:${PORT}`,
+      authGateway: companionAuthGateway,
+      bridge: companionRtdbBridge,
     })
   );
 

@@ -107,3 +107,18 @@ Then open `http://localhost:8080/SHTML/User.html` or `http://localhost:8080/SHTM
 - **API Key Protection**: Without a backend proxy, browser-side BYOK calls expose the API key in the user's own browser network inspector during the active session.
 - **CORS Restrictions**: Providers like Anthropic require `anthropic-dangerous-direct-browser-access` headers; restrictive corporate proxies or browsers may block direct calls without a backend relay.
 - **Public Site Hosting**: Because Vercel static hosting serves `index.html` for all dynamic slugs, published sites load client-side from Firebase RTDB; search engine crawlers without JS execution will see the SPA shell rather than SSR HTML.
+
+## CraftSite Companion & Remote MCP Server
+
+CraftSite exposes a stateless Streamable HTTP Remote MCP Server and REST API authenticated with OAuth 2.0 + PKCE (`S256`) so ChatGPT and external AI agents can build, edit, version, and publish websites on an authorized user's account.
+
+- **Remote MCP URL**: `<baseUrl>/mcp`
+- **OAuth Protected Resource Metadata**: `<baseUrl>/.well-known/oauth-protected-resource`
+- **OAuth Authorization Server Metadata**: `<baseUrl>/.well-known/oauth-authorization-server`
+- **OpenAPI 3.1 Schema**: `<baseUrl>/.well-known/openapi.json` (and `/api/companion/v1/openapi.json`)
+- **OAuth Authorize UI**: `<baseUrl>/oauth/authorize`
+- **OAuth Token Endpoint**: `<baseUrl>/api/oauth/companion/token`
+- **Companion Setup & Grants Dashboard**: `<baseUrl>/settings/integrations/companion`
+
+In production, configure `COMPANION_SESSION_SECRET` (or `OAUTH_SESSION_SECRET`) in your environment secrets so issued Companion tokens remain valid across server restarts.
+

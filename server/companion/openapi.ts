@@ -14,7 +14,7 @@ export function buildCompanionOpenApiSpec(baseUrl: string): Record<string, unkno
       version: '1.0.0',
       summary: 'Authorized AI Agent API for building, editing, versioning, and publishing CraftSite websites.',
       description:
-        'Official CraftSite Companion REST API authenticated via OAuth 2.0 Authorization Code + PKCE (S256). Allows authorized AI agents such as ChatGPT to inspect accounts, manage projects and files, generate websites, and publish live CraftSite sites.',
+        `Official CraftSite Companion REST API authenticated via OAuth 2.0 Authorization Code + PKCE (S256). Allows authorized AI agents such as ChatGPT to inspect accounts, manage projects and files, generate websites, and publish live CraftSite sites. Also exposed as a Remote MCP Server at ${cleanBase}/mcp with protected resource metadata at ${cleanBase}/.well-known/oauth-protected-resource.`,
     },
     servers: [
       {
@@ -361,6 +361,37 @@ export function buildCompanionOpenApiSpec(baseUrl: string): Record<string, unkno
           },
           responses: {
             '200': { description: 'Operations applied and project metrics synced' },
+          },
+        },
+      },
+      '/api/companion/v1/projects/{projectId}/generate': {
+        post: {
+          operationId: 'generateWebsite',
+          summary: 'Generate or update website code via AI prompt',
+          security: [{ CraftSiteOAuth: ['files:write'] }],
+          parameters: [
+            { name: 'projectId', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['prompt'],
+                  properties: {
+                    prompt: {
+                      type: 'string',
+                      description: 'Detailed natural language instruction for generating or updating the website.',
+                    },
+                    summary: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': { description: 'AI generation applied to project files' },
           },
         },
       },

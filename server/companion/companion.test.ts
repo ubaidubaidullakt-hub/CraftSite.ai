@@ -15,6 +15,7 @@ import {
 } from './security.ts';
 import { CompanionRtdbBridge, type RtdbTransport } from './rtdbBridge.ts';
 import { createCompanionRouter } from './router.ts';
+import { createCompanionMcpRouter } from './mcp.ts';
 import { DEFAULT_FREE_PLAN, DEFAULT_PREMIUM_PLAN } from '../../src/constants/plans.ts';
 
 function createInMemoryRtdb(): {
@@ -177,6 +178,7 @@ async function startTestApp(opts?: {
   const app = express();
   app.use(express.json());
 
+  const authGateway = makeTestGateway(usersByToken);
   let baseUrl = '';
   app.use(
     createCompanionRouter({
@@ -184,7 +186,17 @@ async function startTestApp(opts?: {
       firebaseDatabaseUrl: 'https://test.firebaseio.com',
       resolveAppUrl: () => baseUrl,
       verifyBrowserMutationOrigin: (req) => req.header('x-requested-with') === 'CraftSite',
-      authGateway: makeTestGateway(usersByToken),
+      authGateway,
+      bridge,
+    })
+  );
+  app.use(
+    createCompanionMcpRouter({
+      firebaseApiKey: 'test-api-key',
+      firebaseDatabaseUrl: 'https://test.firebaseio.com',
+      resolveAppUrl: () => baseUrl,
+      resolveInternalApiBaseUrl: () => baseUrl,
+      authGateway,
       bridge,
     })
   );
@@ -631,6 +643,270 @@ test('OAuth 2.0 Authorization Code + PKCE + Refresh + Revocation + Scope & Cross
     assert.equal(dashAuditRes.status, 200);
     const dashAudit = (await dashAuditRes.json()) as { logs: Array<{ action: string }> };
     assert.ok(dashAudit.logs.some((l) => l.action.includes('Revoked')));
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('Remote MCP Server: RFC 9728 metadata, CORS, 405/401 WWW-Authenticate, 16 tools, REST proxy scope & revocation', async () => {
+  const ctx = await startTestApp({ plan: 'premium' });
+  try {
+    // 1. Protected resource metadata (RFC 9728)
+    const prmRes = await fetch(`${ctx.baseUrl}/.well-known/oauth-protected-resource`);
+    assert.equal(prmRes.status, 200);
+    const prm = (await prmRes.json()) as {
+      resource: string;
+      authorization_servers: string[];
+      bearer_methods_supported: string[];
+      scopes_supported: string[];
+    };
+    assert.equal(prm.resource, `${ctx.baseUrl}/mcp`);
+    assert.deepEqual(prm.authorization_servers, [ctx.baseUrl]);
+    assert.deepEqual(prm.bearer_methods_supported, ['header']);
+    assert.ok(prm.scopes_supported.includes('full_access'));
+
+    // 2. CORS preflight for chatgpt.com
+    const optRes = await fetch(`${ctx.baseUrl}/mcp`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://chatgpt.com',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'Authorization, Content-Type, Mcp-Session-Id, Accept',
+      },
+    });
+    assert.equal(optRes.status, 204);
+    assert.equal(optRes.headers.get('access-control-allow-origin'), 'https://chatgpt.com');
+    const allowHeaders = optRes.headers.get('access-control-allow-headers') || '';
+    for (const h of ['Authorization', 'Content-Type', 'Mcp-Session-Id', 'Accept']) {
+      assert.ok(allowHeaders.includes(h), `Missing allowed CORS header ${h}`);
+    }
+
+    // 3. GET and DELETE on /mcp return 405
+    const getMcp = await fetch(`${ctx.baseUrl}/mcp`);
+    assert.equal(getMcp.status, 405);
+    const delMcp = await fetch(`${ctx.baseUrl}/mcp`, { method: 'DELETE' });
+    assert.equal(delMcp.status, 405);
+
+    // 4. Unauthenticated POST /mcp returns 401 with WWW-Authenticate resource_metadata
+    const unauthMcp = await fetch(`${ctx.baseUrl}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }),
+    });
+    assert.equal(unauthMcp.status, 401);
+    assert.equal(
+      unauthMcp.headers.get('www-authenticate'),
+      `Bearer resource_metadata="${ctx.baseUrl}/.well-known/oauth-protected-resource"`
+    );
+
+    // Helper to mint OAuth tokens
+    const mintToken = async (scopes: string[]) => {
+      const authRes = await fetch(`${ctx.baseUrl}/api/oauth/companion/authorize`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer fb_id_userA',
+          'x-requested-with': 'CraftSite',
+        },
+        body: JSON.stringify({
+          client_id: 'chatgpt-companion',
+          redirect_uri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+          response_type: 'code',
+          scopes,
+          fb_refresh_token: 'fb_refresh_userA',
+        }),
+      });
+      const authData = (await authRes.json()) as { code: string; grantId: string };
+      const tokRes = await fetch(`${ctx.baseUrl}/api/oauth/companion/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          client_id: 'chatgpt-companion',
+          client_secret: 'craftsite',
+          code: authData.code,
+          redirect_uri: 'https://chatgpt.com/connector_platform_oauth_redirect',
+        }).toString(),
+      });
+      const tokData = (await tokRes.json()) as { access_token: string };
+      return { accessToken: tokData.access_token, grantId: authData.grantId };
+    };
+
+    const mcpRpc = async (token: string, body: unknown) => {
+      const res = await fetch(`${ctx.baseUrl}/mcp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, json: (await res.json()) as Record<string, any> };
+    };
+
+    const { accessToken: fullToken, grantId: fullGrantId } = await mintToken(['full_access']);
+    const { accessToken: roToken } = await mintToken(['account:read', 'projects:read', 'files:read']);
+
+    // 5. Initialize & list all 16 tools with proper annotations
+    const initResp = await mcpRpc(fullToken, {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-03-26',
+        capabilities: {},
+        clientInfo: { name: 'chatgpt-test', version: '1.0.0' },
+      },
+    });
+    assert.equal(initResp.status, 200);
+    assert.equal(initResp.json.result.serverInfo.name, 'craftsite-companion');
+
+    const toolsListResp = await mcpRpc(fullToken, {
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/list',
+      params: {},
+    });
+    assert.equal(toolsListResp.status, 200);
+    const tools = toolsListResp.json.result.tools as Array<{
+      name: string;
+      annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
+    }>;
+    assert.equal(tools.length, 16);
+
+    const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
+    for (const roName of [
+      'get_account',
+      'list_projects',
+      'get_project',
+      'list_files',
+      'read_file',
+      'get_publish_status',
+      'list_versions',
+    ]) {
+      assert.equal(byName[roName]?.annotations?.readOnlyHint, true, `${roName} readOnlyHint`);
+    }
+    assert.equal(byName.delete_file?.annotations?.destructiveHint, true);
+    assert.equal(byName.publish_project?.annotations?.destructiveHint, true);
+
+    // 6. Execute MCP tools end-to-end against real Companion REST API
+    const meCall = await mcpRpc(fullToken, {
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: { name: 'get_account', arguments: {} },
+    });
+    assert.equal(meCall.json.result.isError, undefined);
+    assert.equal(JSON.parse(meCall.json.result.content[0].text).uid, 'userA');
+
+    const createCall = await mcpRpc(fullToken, {
+      jsonrpc: '2.0',
+      id: 4,
+      method: 'tools/call',
+      params: {
+        name: 'create_project',
+        arguments: { name: 'MCP Studio', description: 'Created via MCP', starterTemplate: 'landing' },
+      },
+    });
+    assert.equal(createCall.json.result.isError, undefined);
+    const createdProjectId = JSON.parse(createCall.json.result.content[0].text).project.id as string;
+
+    const folderCall = await mcpRpc(fullToken, {
+      jsonrpc: '2.0',
+      id: 5,
+      method: 'tools/call',
+      params: { name: 'create_folder', arguments: { projectId: createdProjectId, path: 'assets' } },
+    });
+    assert.equal(folderCall.json.result.isError, undefined);
+
+    const fileCall = await mcpRpc(fullToken, {
+      jsonrpc: '2.0',
+      id: 6,
+      method: 'tools/call',
+      params: {
+        name: 'create_file',
+        arguments: { projectId: createdProjectId, path: 'about.html', content: '<h1>About</h1>' },
+      },
+    });
+    assert.equal(fileCall.json.result.isError, undefined);
+
+    const updCall = await mcpRpc(fullToken, {
+      jsonrpc: '2.0',
+      id: 7,
+      method: 'tools/call',
+      params: {
+        name: 'update_file',
+        arguments: {
+          projectId: createdProjectId,
+          fileId: 'about.html',
+          content: '<h1>About CraftSite MCP</h1>',
+        },
+      },
+    });
+    assert.equal(updCall.json.result.isError, undefined);
+
+    const genCall = await mcpRpc(fullToken, {
+      jsonrpc: '2.0',
+      id: 8,
+      method: 'tools/call',
+      params: {
+        name: 'generate_website',
+        arguments: { projectId: createdProjectId, prompt: 'Monochrome studio homepage' },
+      },
+    });
+    assert.equal(genCall.json.result.isError, undefined);
+
+    const pubCall = await mcpRpc(fullToken, {
+      jsonrpc: '2.0',
+      id: 9,
+      method: 'tools/call',
+      params: {
+        name: 'publish_project',
+        arguments: { projectId: createdProjectId, slug: 'mcp-studio', siteTitle: 'MCP Studio' },
+      },
+    });
+    assert.equal(pubCall.json.result.isError, undefined);
+    assert.equal(JSON.parse(pubCall.json.result.content[0].text).slug, 'mcp-studio');
+
+    const delCall = await mcpRpc(fullToken, {
+      jsonrpc: '2.0',
+      id: 10,
+      method: 'tools/call',
+      params: { name: 'delete_file', arguments: { projectId: createdProjectId, fileId: 'about.html' } },
+    });
+    assert.equal(delCall.json.result.isError, undefined);
+
+    // 7. Read-only token passes through insufficient_scope clearly
+    const deniedCall = await mcpRpc(roToken, {
+      jsonrpc: '2.0',
+      id: 11,
+      method: 'tools/call',
+      params: { name: 'create_project', arguments: { name: 'Denied Project' } },
+    });
+    assert.equal(deniedCall.json.result.isError, true);
+    assert.ok(deniedCall.json.result.content[0].text.includes('insufficient_scope'));
+
+    // 8. Revoking grant immediately rejects MCP calls with 401 WWW-Authenticate
+    await fetch(`${ctx.baseUrl}/api/oauth/companion/revoke`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer fb_id_userA',
+        'x-requested-with': 'CraftSite',
+      },
+      body: JSON.stringify({ grantId: fullGrantId }),
+    });
+    const revokedMcp = await mcpRpc(fullToken, {
+      jsonrpc: '2.0',
+      id: 12,
+      method: 'tools/list',
+      params: {},
+    });
+    assert.equal(revokedMcp.status, 401);
   } finally {
     await ctx.close();
   }

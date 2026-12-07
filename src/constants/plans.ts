@@ -37,6 +37,7 @@ export const RESERVED_PLATFORM_SLUGS = new Set([
   'sitemap.xml',
   'about-craftsite',
   'oauth',
+  'mcp',
   'openapi.json',
   '.well-known',
 ]);
